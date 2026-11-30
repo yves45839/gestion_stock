@@ -32,7 +32,12 @@ class StockMovementForm(forms.ModelForm):
     )
     movement_date = forms.DateTimeField(
         label="Date du mouvement",
-        widget=forms.DateTimeInput(attrs={"type": "datetime-local", "class": "form-control"}),
+        widget=forms.DateTimeInput(
+            # Un champ datetime-local n'affiche que le format ISO ; sinon le navigateur
+            # le laisse vide et bloque l'enregistrement lors d'une modification.
+            format="%Y-%m-%dT%H:%M",
+            attrs={"type": "datetime-local", "class": "form-control"},
+        ),
     )
     site = forms.ModelChoiceField(
         queryset=Site.objects.order_by("name"),
@@ -107,7 +112,12 @@ class MovementHeaderForm(forms.Form):
     )
     movement_date = forms.DateTimeField(
         label="Date du mouvement",
-        widget=forms.DateTimeInput(attrs={"type": "datetime-local", "class": "form-control"}),
+        widget=forms.DateTimeInput(
+            # Un champ datetime-local n'affiche que le format ISO ; sinon le navigateur
+            # le laisse vide et bloque l'enregistrement lors d'une modification.
+            format="%Y-%m-%dT%H:%M",
+            attrs={"type": "datetime-local", "class": "form-control"},
+        ),
     )
     site = forms.ModelChoiceField(
         queryset=Site.objects.order_by("name"),
@@ -549,7 +559,12 @@ class SaleForm(forms.ModelForm):
     )
     sale_date = forms.DateTimeField(
         label="Date de vente",
-        widget=forms.DateTimeInput(attrs={"type": "datetime-local", "class": "form-control"}),
+        widget=forms.DateTimeInput(
+            # Un champ datetime-local n'affiche que le format ISO ; sinon le navigateur
+            # le laisse vide et bloque l'enregistrement lors d'une modification.
+            format="%Y-%m-%dT%H:%M",
+            attrs={"type": "datetime-local", "class": "form-control"},
+        ),
     )
     amount_paid = forms.DecimalField(
         max_digits=12,
@@ -839,7 +854,12 @@ class CustomerForm(forms.ModelForm):
 class CustomerAccountEntryForm(forms.ModelForm):
     occurred_at = forms.DateTimeField(
         label="Date",
-        widget=forms.DateTimeInput(attrs={"type": "datetime-local", "class": "form-control"}),
+        widget=forms.DateTimeInput(
+            # Un champ datetime-local n'affiche que le format ISO ; sinon le navigateur
+            # le laisse vide et bloque l'enregistrement lors d'une modification.
+            format="%Y-%m-%dT%H:%M",
+            attrs={"type": "datetime-local", "class": "form-control"},
+        ),
     )
 
     class Meta:

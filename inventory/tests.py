@@ -809,6 +809,12 @@ class SalesWorkflowTests(TestCase):
         url = reverse("inventory:quote_edit", args=[quote.pk])
         page = self.client.get(url)
         self.assertEqual(page.status_code, 200)
+        # Le navigateur vide un champ datetime-local dont la valeur n'est pas au format ISO,
+        # ce qui bloquait l'enregistrement de toute modification.
+        self.assertRegex(
+            page.context["sale_form"]["sale_date"].as_widget(),
+            r'value="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}"',
+        )
         payload = {
             "sale_date": timezone.now().strftime("%Y-%m-%dT%H:%M"),
             "customer_name": "Prospect modifiable",
