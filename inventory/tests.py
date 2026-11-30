@@ -797,6 +797,45 @@ class SalesWorkflowTests(TestCase):
         self.assertEqual(quote.source_quote_reference, original_reference)
         self.assertEqual(quote.items.first().stock_movement.quantity, 2)
 
+    def test_quote_edit_saves_changes(self):
+        quote = Sale.objects.create(
+            reference="DEV-EDIT-1",
+            sale_date=timezone.now(),
+            customer_name="Prospect modifiable",
+            status=Sale.Status.DRAFT,
+            site=self.site,
+        )
+        SaleItem.objects.create(sale=quote, product=self.product, quantity=1, unit_price=Decimal("120.00"))
+        url = reverse("inventory:quote_edit", args=[quote.pk])
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)
+        payload = {
+            "sale_date": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+            "customer_name": "Prospect modifiable",
+            "amount_paid": "0",
+            "notes": "Mise à jour",
+            "items-TOTAL_FORMS": "1",
+            "items-INITIAL_FORMS": "0",
+            "items-MIN_NUM_FORMS": "1",
+            "items-MAX_NUM_FORMS": "1000",
+            "items-0-line_type": "product",
+            "items-0-product": str(self.product.pk),
+            "items-0-quantity": "5",
+            "items-0-unit_price": "100.00",
+            "items-0-scan_code": "",
+            "items-0-description": "",
+            "items-0-DELETE": "",
+        }
+        response = self.client.post(url, data=payload)
+        if response.status_code != 302:
+            self.fail(
+                f"Devis non enregistré : {response.context['sale_form'].errors} "
+                f"{response.context['formset'].errors} {response.context['formset'].non_form_errors()}"
+            )
+        quote.refresh_from_db()
+        self.assertEqual(quote.notes, "Mise à jour")
+        self.assertEqual(quote.items.get().quantity, 5)
+
     def test_document_preview_invoice(self):
         sale = Sale.objects.create(
             reference="VENTE-300",
