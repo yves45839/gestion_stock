@@ -160,7 +160,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'fr-fr'
 
-TIME_ZONE = 'Europe/Paris'
+# Heure d'Abidjan (UTC, sans heure d'été).
+TIME_ZONE = os.getenv('DJANGO_TIME_ZONE', 'Africa/Abidjan')
 
 USE_I18N = True
 

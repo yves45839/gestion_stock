@@ -74,10 +74,11 @@ class RecoveryTests(DocumentFixtures, TestCase):
         self.assertEqual(recovery.format_amount(Decimal("1500.50")), "1 500,50 FCFA")
 
     def test_phone_numbers_get_the_country_code(self):
-        self.assertEqual(recovery.normalize_phone("07 08 09 10 11"), "2250708091011")
-        self.assertEqual(recovery.normalize_phone("+225 0102030405"), "2250102030405")
-        self.assertEqual(recovery.normalize_phone("00225 0102030405"), "2250102030405")
-        self.assertEqual(recovery.normalize_phone("2250102030405"), "2250102030405")
+        self.assertEqual(recovery.normalize_phone("07 08 09 10 11"), "+2250708091011")
+        self.assertEqual(recovery.normalize_phone("+225 0102030405"), "+2250102030405")
+        self.assertEqual(recovery.normalize_phone("00225 0102030405"), "+2250102030405")
+        self.assertEqual(recovery.normalize_phone("2250102030405"), "+2250102030405")
+        self.assertEqual(recovery.normalize_phone("+33 6 12 34 56 78"), "+33612345678")
         self.assertEqual(recovery.normalize_phone(""), "")
 
     # --- Clients concernés -------------------------------------------------
@@ -146,7 +147,7 @@ class RecoveryTests(DocumentFixtures, TestCase):
         self.assertIn(f"https://pay.example.com/?amount=125000&ref={self.debtor.reference}", email.body)
         whatsapp = ReminderMessage.objects.get(channel=ReminderMessage.Channel.WHATSAPP)
         self.assertEqual(whatsapp.status, ReminderMessage.Status.TO_SEND)
-        self.assertEqual(whatsapp.recipient, "2250708091011")
+        self.assertEqual(whatsapp.recipient, "+2250708091011")
         self.assertTrue(whatsapp.whatsapp_url.startswith("https://wa.me/2250708091011?text=Bonjour%20Awa"))
 
     def test_missing_contact_details_fail_without_blocking_other_customers(self):

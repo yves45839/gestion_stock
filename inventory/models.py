@@ -1529,4 +1529,5 @@ class ReminderMessage(TimeStampedModel):
             return ""
         from urllib.parse import quote
 
-        return f"https://wa.me/{self.recipient}?text={quote(self.body)}"
+        # wa.me attend le numéro international sans le « + ».
+        return f"https://wa.me/{self.recipient.lstrip('+')}?text={quote(self.body)}"

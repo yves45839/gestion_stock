@@ -70,18 +70,18 @@ def render_message(text: str, customer: Customer, balance: Decimal, payment_link
 
 
 def normalize_phone(phone: str) -> str:
-    """Numéro au format international sans « + », attendu par WhatsApp."""
+    """Numéro au format international : un numéro sans indicatif reçoit +225."""
     digits = re.sub(r"\D", "", phone or "")
     if not digits:
         return ""
     if (phone or "").strip().startswith("+"):
-        return digits
+        return "+" + digits
     if digits.startswith("00"):
-        return digits[2:]
-    country = str(getattr(settings, "RECOVERY_PHONE_COUNTRY_CODE", "225"))
+        return "+" + digits[2:]
+    country = str(getattr(settings, "RECOVERY_PHONE_COUNTRY_CODE", "225")).lstrip("+")
     if digits.startswith(country) and len(digits) > 10:
-        return digits
-    return country + digits
+        return "+" + digits
+    return "+" + country + digits
 
 
 # --- Planification -----------------------------------------------------------
@@ -175,7 +175,7 @@ def _send_whatsapp_api(recipient: str, body: str) -> None:
         headers={"Authorization": f"Bearer {settings.WHATSAPP_API_TOKEN}"},
         json={
             "messaging_product": "whatsapp",
-            "to": recipient,
+            "to": recipient.lstrip("+"),
             "type": "text",
             "text": {"body": body, "preview_url": True},
         },
