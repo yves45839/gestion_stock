@@ -2027,6 +2027,36 @@ class TopbarNavigationTests(TestCase):
         self.assertContains(response, 'id="nav-site-select"')
         self.assertContains(response, ">Riviera 2</option>")
 
+    def test_assigned_superuser_defaults_to_global_view_and_sees_siteless_documents(self):
+        SiteAssignment.objects.create(user=self.superuser, site=self.site)
+        Sale.objects.create(reference="DEV-SANS-SITE", sale_date=timezone.now(),
+                            customer_name="Client sans site", status=Sale.Status.DRAFT)
+        Sale.objects.create(reference="DEV-AUTRE-SITE", sale_date=timezone.now(),
+                            customer_name="Client autre site", status=Sale.Status.DRAFT,
+                            site=self.other_site)
+        self.client.force_login(self.superuser)
+        response = self.client.get(reverse("inventory:quotes_list"))
+        self.assertIsNone(response.context["active_site"])
+        self.assertContains(response, "DEV-SANS-SITE")
+        self.assertContains(response, "DEV-AUTRE-SITE")
+        # Un site choisi explicitement filtre toujours la liste.
+        self.client.post(reverse("inventory:set_active_site"), {"site": self.site.pk})
+        response = self.client.get(reverse("inventory:quotes_list"))
+        self.assertEqual(response.context["active_site"], self.site)
+        self.assertNotContains(response, "DEV-SANS-SITE")
+        # Le retour à la vue globale montre de nouveau tout.
+        self.client.post(reverse("inventory:set_active_site"), {"site": ""})
+        response = self.client.get(reverse("inventory:quotes_list"))
+        self.assertContains(response, "DEV-SANS-SITE")
+
+    def test_assigned_employee_stays_on_assigned_site(self):
+        Sale.objects.create(reference="DEV-SANS-SITE", sale_date=timezone.now(),
+                            customer_name="Client sans site", status=Sale.Status.DRAFT)
+        self.client.force_login(self.employee)
+        response = self.client.get(reverse("inventory:quotes_list"))
+        self.assertEqual(response.context["active_site"], self.site)
+        self.assertNotContains(response, "DEV-SANS-SITE")
+
     def test_employee_sees_chip_not_switcher(self):
         self.client.force_login(self.employee)
         response = self.client.get(reverse("inventory:dashboard"))

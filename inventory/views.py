@@ -4235,6 +4235,12 @@ def _get_active_site(request):
     requested = _get_requested_site(request)
     if requested:
         return requested
+    if getattr(request.user, "is_superuser", False):
+        # Un superutilisateur consulte tous les sites : sans site choisi, il est
+        # en vue globale, même s'il est rattaché à un site pour ses saisies.
+        # Sinon le sélecteur affichait « Vue globale » tout en filtrant sur son
+        # site, et les documents sans site lui restaient invisibles.
+        return None
     return _get_assigned_site(request)
 
 
