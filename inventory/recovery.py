@@ -9,7 +9,7 @@ from decimal import Decimal
 
 import requests
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage
 from django.db import transaction
 from django.utils import timezone
 
@@ -198,13 +198,14 @@ def _deliver(message: ReminderMessage) -> None:
                 raise RuntimeError("Le client n'a pas d'adresse e-mail.")
             if not email_is_configured():
                 raise RuntimeError("L'envoi d'e-mails n'est pas configuré sur le serveur.")
-            send_mail(
-                message.subject or "Rappel de paiement",
-                message.body,
-                settings.DEFAULT_FROM_EMAIL,
-                [message.recipient],
-                fail_silently=False,
-            )
+            reply_to = getattr(settings, "RECOVERY_REPLY_TO", "")
+            EmailMessage(
+                subject=message.subject or "Rappel de paiement",
+                body=message.body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[message.recipient],
+                reply_to=[reply_to] if reply_to else None,
+            ).send(fail_silently=False)
             message.status = status.SENT
         else:
             if not message.recipient:

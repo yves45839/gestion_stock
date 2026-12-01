@@ -230,6 +230,13 @@ EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() in ('1', 'true', 'yes
 EMAIL_USE_SSL = os.getenv('EMAIL_USE_SSL', 'False').lower() in ('1', 'true', 'yes')
 EMAIL_TIMEOUT = 20
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'webmaster@localhost')
+# Galon Mail : dès qu'une clé d'envoi est renseignée, les e-mails partent par son API.
+GALON_API_BASE = os.getenv('GALON_API_BASE', 'https://api.galon.ai/v1')
+GALON_MAIL_API_KEY = os.getenv('GALON_MAIL_API_KEY', '')
+if GALON_MAIL_API_KEY:
+    EMAIL_BACKEND = 'inventory.galon_mail.GalonMailBackend'
+# Adresse qui reçoit les réponses des clients aux relances (facultative).
+RECOVERY_REPLY_TO = os.getenv('RECOVERY_REPLY_TO', '')
 
 # Recouvrement : société affichée dans les messages, indicatif par défaut des numéros,
 # et API WhatsApp Cloud (facultative : sans elle, les messages WhatsApp sont préparés

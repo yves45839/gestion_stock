@@ -94,8 +94,10 @@ L'onglet **Plus → Recouvrement** (superutilisateurs) gère les relances. Les e
 planifiés sont lancés par le service `worker`, qui vérifie toutes les 10 minutes.
 
 Réglages facultatifs dans `.env` (voir `.env.production.example`) :
-- `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`,
-  `DEFAULT_FROM_EMAIL` : serveur SMTP pour les relances par e-mail ;
+- `GALON_MAIL_API_KEY`, `DEFAULT_FROM_EMAIL`, `RECOVERY_REPLY_TO` : relances par e-mail
+  via Galon Mail (domaine d'envoi vérifié dans la console Galon) ;
+- ou `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` : serveur SMTP,
+  utilisé seulement si `GALON_MAIL_API_KEY` est vide ;
 - `WHATSAPP_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` : API WhatsApp Cloud. Sans elle,
   les messages WhatsApp sont préparés et envoyés d'un clic depuis l'écran ;
 - `RECOVERY_COMPANY_NAME`, `RECOVERY_PHONE_COUNTRY_CODE`.

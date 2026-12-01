@@ -173,6 +173,34 @@ class RecoveryTests(DocumentFixtures, TestCase):
         self.assertEqual(counts["failed"], 1)
         self.assertEqual(ReminderMessage.objects.first().error, "Hors fenêtre de 24 h")
 
+    @override_settings(
+        EMAIL_BACKEND="inventory.galon_mail.GalonMailBackend", GALON_MAIL_API_KEY="cle-envoi",
+        GALON_API_BASE="https://api.galon.ai/v1", DEFAULT_FROM_EMAIL="recouvrement@label-ci.com",
+        RECOVERY_REPLY_TO="info@label-ci.com",
+    )
+    def test_emails_go_through_galon_mail_when_a_key_is_set(self):
+        campaign = self.campaign(send_whatsapp=False, minimum_balance=Decimal("5000"))
+        with mock.patch("inventory.galon_mail.requests.post") as post:
+            post.return_value.status_code = 202
+            counts = recovery.run_campaign(campaign)
+        self.assertEqual(counts["sent"], 1)
+        call = post.call_args
+        self.assertEqual(call.args[0], "https://api.galon.ai/v1/emails")
+        self.assertEqual(call.kwargs["headers"]["Authorization"], "Bearer cle-envoi")
+        self.assertGreaterEqual(len(call.kwargs["headers"]["Idempotency-Key"]), 16)
+        self.assertEqual(call.kwargs["json"]["from_email"], "recouvrement@label-ci.com")
+        self.assertEqual(call.kwargs["json"]["to"], ["awa@example.com"])
+        self.assertEqual(call.kwargs["json"]["reply_to"], "info@label-ci.com")
+        self.assertEqual(call.kwargs["json"]["subject"], "Rappel pour Awa Koné")
+        self.assertIn("125 000 FCFA", call.kwargs["json"]["text"])
+        # Un refus de Galon est enregistré en clair dans l'historique.
+        with mock.patch("inventory.galon_mail.requests.post") as post:
+            post.return_value.status_code = 409
+            post.return_value.json.return_value = {"detail": {"code": "mail_no_verified_domain"}}
+            counts = recovery.run_campaign(campaign)
+        self.assertEqual(counts["failed"], 1)
+        self.assertIn("Aucun domaine d'envoi n'est encore vérifié", ReminderMessage.objects.first().error)
+
     def test_new_sale_triggers_on_sale_campaigns_for_that_customer_only(self):
         self.campaign(frequency=ReminderCampaign.Frequency.ON_SALE, send_whatsapp=False)
         draft = Sale.objects.create(reference="DEV-RELANCE", customer=self.debtor, sale_date=timezone.now())
