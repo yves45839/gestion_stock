@@ -959,6 +959,14 @@ class Sale(VersionedModelMixin, TimeStampedModel):
         null=True,
         related_name="sales",
     )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Auteur",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="created_sales",
+    )
     amount_paid = models.DecimalField(
         "Montant payé",
         max_digits=12,

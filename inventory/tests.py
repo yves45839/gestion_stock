@@ -2049,12 +2049,12 @@ class TopbarNavigationTests(TestCase):
         response = self.client.get(reverse("inventory:quotes_list"))
         self.assertContains(response, "DEV-SANS-SITE")
 
-    def test_siteless_documents_are_attached_to_their_author_site(self):
+    def test_siteless_documents_are_linked_to_their_author_without_changing_site(self):
         from io import StringIO
         from django.core.management import call_command
 
-        def quote(reference, user):
-            sale = Sale(reference=reference, sale_date=timezone.now(),
+        def quote(reference, user, site=None):
+            sale = Sale(reference=reference, sale_date=timezone.now(), site=site,
                         customer_name="Client", status=Sale.Status.DRAFT)
             sale._history_user = user
             sale.save()
@@ -2063,21 +2063,27 @@ class TopbarNavigationTests(TestCase):
         by_employee = quote("DEV-EMPLOYE", self.employee)
         by_superuser = quote("DEV-SUPER", self.superuser)
         anonymous = quote("DEV-ANONYME", None)
+        with_site = quote("DEV-AVEC-SITE", self.employee, site=self.other_site)
 
         out = StringIO()
-        call_command("rattacher_documents_sans_site", stdout=out)
+        call_command("lier_documents_sans_site", stdout=out)
         by_employee.refresh_from_db()
-        self.assertIsNone(by_employee.site)  # aperçu : rien n'est modifié
-        self.assertIn("À RATTACHER  DEV-EMPLOYE", out.getvalue())
+        self.assertIsNone(by_employee.created_by)  # aperçu : rien n'est modifié
+        self.assertIn("À LIER  DEV-EMPLOYE", out.getvalue())
 
         out = StringIO()
-        call_command("rattacher_documents_sans_site", "--appliquer", stdout=out)
-        for sale in (by_employee, by_superuser, anonymous):
+        call_command("lier_documents_sans_site", "--appliquer", stdout=out)
+        for sale in (by_employee, by_superuser, anonymous, with_site):
             sale.refresh_from_db()
-        self.assertEqual(by_employee.site, self.site)
-        self.assertIsNone(by_superuser.site)  # auteur sans site
-        self.assertIsNone(anonymous.site)  # auteur inconnu
-        self.assertIn("Rattachés : 1 | auteur sans site : 1 | auteur inconnu : 1", out.getvalue())
+        self.assertEqual(by_employee.created_by, self.employee)
+        self.assertEqual(by_superuser.created_by, self.superuser)
+        self.assertIsNone(anonymous.created_by)
+        self.assertIsNone(with_site.created_by)  # seuls les documents sans site sont concernés
+        # Le site n'est jamais modifié, même quand l'auteur en a un.
+        self.assertIsNone(by_employee.site)
+        self.assertIsNone(by_superuser.site)
+        self.assertEqual(with_site.site, self.other_site)
+        self.assertIn("Liés : 2 | déjà liés : 0 | auteur introuvable : 1", out.getvalue())
 
     def test_assigned_employee_stays_on_assigned_site(self):
         Sale.objects.create(reference="DEV-SANS-SITE", sale_date=timezone.now(),
