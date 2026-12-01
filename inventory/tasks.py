@@ -27,3 +27,19 @@ def generate_product_assets(
         force_blog=force_blog,
         job_id=job_id,
     )
+
+
+@shared_task
+def run_due_reminders() -> int:
+    """Lance les relances d'impayés planifiées dont l'heure est arrivée."""
+    from .recovery import run_due_campaigns
+
+    return run_due_campaigns()
+
+
+@shared_task
+def send_sale_reminders(sale_id: int) -> int:
+    """Relances « à chaque nouvelle vente » pour le client d'une vente."""
+    from .recovery import run_on_sale
+
+    return run_on_sale(sale_id)

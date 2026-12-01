@@ -1,0 +1,135 @@
+{% extends "inventory/base.html" %}
+{% block title %}{{ title }} - Recouvrement{% endblock %}
+{% block content %}
+<style>
+    #recovery-form [hidden] { display:none !important; }
+    #recovery-form input[type=checkbox], #recovery-form input[type=radio] { width:auto; flex:none; margin:0; }
+    .recovery-section { border-top:1px solid var(--border); padding-top:1rem; margin-top:.4rem; }
+    .recovery-section h2 { margin:0 0 .6rem; font-size:1rem; color:var(--brand); }
+    .recovery-choices ul, .recovery-choices div { list-style:none; margin:0; padding:0; }
+    .recovery-choices label { display:flex; gap:.45rem; align-items:center; font-weight:500; padding:.15rem 0; }
+    .customer-picker { max-height:16rem; overflow:auto; border:1px solid var(--border); border-radius:10px; padding:.5rem .75rem; }
+    .variable-list { display:flex; flex-wrap:wrap; gap:.4rem; margin:.3rem 0; }
+    .variable-list button { font-family:monospace; cursor:pointer; }
+    .recovery-preview { white-space:pre-wrap; border:1px solid var(--border); border-radius:10px; padding:.75rem; background:var(--surface-muted); }
+    .check-row { display:flex; gap:1.5rem; flex-wrap:wrap; }
+    .check-row label { display:flex; gap:.45rem; align-items:center; font-weight:600; }
+</style>
+<section class="page-header reveal">
+    <div>
+        <p class="eyebrow">Recouvrement</p>
+        <h1 class="page-title">{{ title }}</h1>
+        <p class="lead">Choisissez les clients, la fréquence, le message et le mode d'envoi.</p>
+    </div>
+    <a href="{% url 'inventory:recovery_dashboard' %}" class="btn secondary">Retour</a>
+</section>
+
+<section class="surface reveal" data-delay="100">
+    <form method="post" class="stack" id="recovery-form">
+        {% csrf_token %}
+        {% if form.errors %}<div class="message error">Vérifiez les informations ci-dessous.{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="form-grid">
+            <div class="field"><label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>{{ form.name }}{% for error in form.name.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>
+            <div class="field"><label>&nbsp;</label><div class="check-row"><label>{{ form.is_active }} {{ form.is_active.label }}</label></div></div>
+        </div>
+
+        <div class="recovery-section">
+            <h2>1. Clients concernés</h2>
+            <div class="recovery-choices">{{ form.audience }}</div>
+            {% for error in form.audience.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+            <div id="customer-block" class="stack" style="margin-top:.6rem;">
+                <input type="search" id="customer-filter" class="form-control" placeholder="Filtrer les clients par nom, téléphone ou e-mail…" autocomplete="off">
+                <div class="customer-picker recovery-choices">{{ form.customers }}</div>
+                {% for error in form.customers.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="form-grid" style="margin-top:.6rem;">
+                <div class="field"><label for="{{ form.minimum_balance.id_for_label }}">{{ form.minimum_balance.label }} (FCFA)</label>{{ form.minimum_balance }}<small class="muted-text">{{ form.minimum_balance.help_text }}</small>{% for error in form.minimum_balance.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>
+            </div>
+        </div>
+
+        <div class="recovery-section">
+            <h2>2. Période des relances</h2>
+            <div class="form-grid">
+                <div class="field"><label for="{{ form.frequency.id_for_label }}">{{ form.frequency.label }}</label>{{ form.frequency }}{% for error in form.frequency.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>
+                <div class="field" data-when="weekly fortnightly"><label for="{{ form.weekday.id_for_label }}">{{ form.weekday.label }}</label>{{ form.weekday }}<small class="muted-text" data-when="fortnightly">Facultatif : jour du premier envoi.</small>{% for error in form.weekday.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>
+                <div class="field" data-when="monthly"><label for="{{ form.day_of_month.id_for_label }}">{{ form.day_of_month.label }}</label>{{ form.day_of_month }}<small class="muted-text">{{ form.day_of_month.help_text }}</small>{% for error in form.day_of_month.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>
+                <div class="field" data-when="once"><label for="{{ form.run_date.id_for_label }}">{{ form.run_date.label }}</label>{{ form.run_date }}{% for error in form.run_date.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>
+                <div class="field" data-when="daily weekly fortnightly monthly once"><label for="{{ form.send_time.id_for_label }}">{{ form.send_time.label }}</label>{{ form.send_time }}{% for error in form.send_time.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>
+            </div>
+            <p class="muted-text" data-when="on_sale">Le client est relancé dès qu'une nouvelle vente à son nom est confirmée, s'il lui reste un impayé.</p>
+        </div>
+
+        <div class="recovery-section">
+            <h2>3. Mode d'envoi</h2>
+            <div class="check-row"><label>{{ form.send_whatsapp }} {{ form.send_whatsapp.label }}</label><label>{{ form.send_email }} {{ form.send_email.label }}</label></div>
+            <div class="form-grid" style="margin-top:.6rem;">
+                <div class="field" id="subject-block"><label for="{{ form.email_subject.id_for_label }}">{{ form.email_subject.label }}</label>{{ form.email_subject }}{% for error in form.email_subject.errors %}<div class="field-error">{{ error }}</div>{% endfor %}</div>
+            </div>
+        </div>
+
+        <div class="recovery-section">
+            <h2>4. Message</h2>
+            <div class="field">
+                <label for="{{ form.message.id_for_label }}">{{ form.message.label }}</label>
+                <small class="muted-text">Cliquez sur une variable pour l'insérer ; elle sera remplacée pour chaque client.</small>
+                <div class="variable-list">{% for variable, label in variables.items %}<button type="button" class="pill" data-variable="{{ variable }}" title="{{ label }}">{{ variable }}</button>{% endfor %}</div>
+                {{ form.message }}
+                {% for error in form.message.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="field">
+                <label for="{{ form.payment_link_template.id_for_label }}">{{ form.payment_link_template.label }} mobile money</label>
+                {{ form.payment_link_template }}
+                <small class="muted-text">{{ form.payment_link_template.help_text }}</small>
+                {% for error in form.payment_link_template.errors %}<div class="field-error">{{ error }}</div>{% endfor %}
+            </div>
+        </div>
+
+        <div style="text-align:right;"><button type="submit" class="btn">Enregistrer la relance</button></div>
+    </form>
+</section>
+
+{% if campaign %}
+<section class="surface reveal" data-delay="160">
+    <h2 class="surface-title">Aperçu avec la version enregistrée</h2>
+    {% if preview %}
+        <p class="muted-text">{{ preview.count }} client{{ preview.count|pluralize }} concerné{{ preview.count|pluralize }} aujourd'hui. Exemple pour {{ preview.customer.display_name }} :</p>
+        {% for message in preview.messages %}
+            <p style="margin:.6rem 0 .2rem;font-weight:600;">{{ message.get_channel_display }} → {{ message.recipient|default:"aucune coordonnée" }}{% if message.subject %} · Objet : {{ message.subject }}{% endif %}</p>
+            <div class="recovery-preview">{{ message.body }}</div>
+        {% endfor %}
+    {% else %}
+        <p class="muted-text">Aucun client concerné n'a d'impayé pour le moment.</p>
+    {% endif %}
+</section>
+{% endif %}
+
+<script>
+(() => {
+    const form = document.getElementById('recovery-form');
+    const frequency = form.querySelector('[name="frequency"]');
+    const message = form.querySelector('[name="message"]');
+    function sync() {
+        form.querySelectorAll('[data-when]').forEach(el => { el.hidden = !el.dataset.when.split(' ').includes(frequency.value); });
+        const selected = form.querySelector('[name="audience"]:checked')?.value === 'selected';
+        document.getElementById('customer-block').hidden = !selected;
+        document.getElementById('subject-block').hidden = !form.querySelector('[name="send_email"]').checked;
+    }
+    form.addEventListener('change', sync);
+    sync();
+    document.getElementById('customer-filter').addEventListener('input', e => {
+        const needle = e.target.value.trim().toLowerCase();
+        form.querySelectorAll('.customer-picker label').forEach(label => {
+            const row = label.closest('li') || label.parentElement;
+            row.hidden = needle !== '' && !label.textContent.toLowerCase().includes(needle);
+        });
+    });
+    form.querySelectorAll('[data-variable]').forEach(button => button.addEventListener('click', () => {
+        const start = message.selectionStart ?? message.value.length, end = message.selectionEnd ?? start;
+        message.value = message.value.slice(0, start) + button.dataset.variable + message.value.slice(end);
+        message.focus();
+        message.selectionStart = message.selectionEnd = start + button.dataset.variable.length;
+    }));
+})();
+</script>
+{% endblock %}

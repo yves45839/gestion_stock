@@ -212,6 +212,31 @@ CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_ENABLE_UTC = False
 CELERY_WORKER_POOL = os.getenv('CELERY_WORKER_POOL', 'solo')
+# Relances d'impayés : le planificateur vérifie toutes les 10 minutes s'il y a des envois dus.
+CELERY_BEAT_SCHEDULE = {
+    'relances-impayes': {
+        'task': 'inventory.tasks.run_due_reminders',
+        'schedule': 600.0,
+    },
+}
+
+# E-mail (relances). Sans EMAIL_HOST, aucun e-mail n'est envoyé.
+EMAIL_HOST = os.getenv('EMAIL_HOST', '')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() in ('1', 'true', 'yes')
+EMAIL_USE_SSL = os.getenv('EMAIL_USE_SSL', 'False').lower() in ('1', 'true', 'yes')
+EMAIL_TIMEOUT = 20
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', EMAIL_HOST_USER or 'webmaster@localhost')
+
+# Recouvrement : société affichée dans les messages, indicatif par défaut des numéros,
+# et API WhatsApp Cloud (facultative : sans elle, les messages WhatsApp sont préparés
+# et envoyés d'un clic par un utilisateur).
+RECOVERY_COMPANY_NAME = os.getenv('RECOVERY_COMPANY_NAME', 'Label Retail')
+RECOVERY_PHONE_COUNTRY_CODE = os.getenv('RECOVERY_PHONE_COUNTRY_CODE', '225')
+WHATSAPP_API_TOKEN = os.getenv('WHATSAPP_API_TOKEN', '')
+WHATSAPP_PHONE_NUMBER_ID = os.getenv('WHATSAPP_PHONE_NUMBER_ID', '')
 
 MISTRAL_AGENT_ID = os.getenv('MISTRAL_AGENT_ID')
 MISTRAL_API_KEY = os.getenv('MISTRAL_API_KEY')

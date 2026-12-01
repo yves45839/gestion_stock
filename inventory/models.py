@@ -1,3 +1,4 @@
+import datetime
 from decimal import Decimal, ROUND_HALF_UP
 import uuid
 
@@ -5,6 +6,7 @@ from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.core.serializers.json import DjangoJSONEncoder
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.db.models import Case, DecimalField, F, IntegerField, Prefetch, Q, SET_NULL, Sum, Value, When
 from django.db.models.fields.files import FieldFile
@@ -1154,6 +1156,12 @@ class Sale(VersionedModelMixin, TimeStampedModel):
             self.save(update_fields=update_fields)
             self._sync_customer_account_entry()
             self._sync_customer_payment_entry()
+            if self.customer_id:
+                # Relances « à chaque nouvelle vente », une fois la vente bien enregistrée.
+                from .recovery import trigger_on_sale
+
+                sale_id = self.pk
+                transaction.on_commit(lambda: trigger_on_sale(sale_id))
             return invalidate_open_inventory_counts(movement_site, moved_products)
 
     def _sync_customer_account_entry(self):
@@ -1402,3 +1410,123 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return self.user.get_username()
+
+
+class ReminderCampaign(TimeStampedModel):
+    """Relance automatique des clients ayant des factures impayées."""
+
+    class Audience(models.TextChoices):
+        ALL_UNPAID = "all", "Tous les clients ayant un impayé"
+        SELECTED = "selected", "Seulement les clients choisis"
+
+    class Frequency(models.TextChoices):
+        ON_SALE = "on_sale", "À chaque nouvelle vente du client"
+        DAILY = "daily", "Tous les jours"
+        WEEKLY = "weekly", "Chaque semaine"
+        FORTNIGHTLY = "fortnightly", "Tous les 15 jours"
+        MONTHLY = "monthly", "Chaque mois, à date fixe"
+        ONCE = "once", "Une seule fois, à une date précise"
+
+    class Weekday(models.IntegerChoices):
+        MONDAY = 0, "Lundi"
+        TUESDAY = 1, "Mardi"
+        WEDNESDAY = 2, "Mercredi"
+        THURSDAY = 3, "Jeudi"
+        FRIDAY = 4, "Vendredi"
+        SATURDAY = 5, "Samedi"
+        SUNDAY = 6, "Dimanche"
+
+    name = models.CharField("Nom de la relance", max_length=150)
+    is_active = models.BooleanField("Relance active", default=True)
+    audience = models.CharField(
+        "Clients concernés", max_length=20, choices=Audience.choices, default=Audience.ALL_UNPAID
+    )
+    customers = models.ManyToManyField(
+        Customer, blank=True, related_name="reminder_campaigns", verbose_name="Clients choisis"
+    )
+    minimum_balance = models.DecimalField(
+        "Solde impayé minimum", max_digits=14, decimal_places=2, default=Decimal("0.00"),
+        help_text="Les clients dont l'impayé est inférieur à ce montant ne sont pas relancés.",
+    )
+    frequency = models.CharField(
+        "Fréquence", max_length=20, choices=Frequency.choices, default=Frequency.WEEKLY
+    )
+    weekday = models.PositiveSmallIntegerField(
+        "Jour de la semaine", choices=Weekday.choices, blank=True, null=True
+    )
+    day_of_month = models.PositiveSmallIntegerField(
+        "Jour du mois", blank=True, null=True,
+        validators=[MinValueValidator(1), MaxValueValidator(28)],
+        help_text="De 1 à 28, pour que la date existe chaque mois.",
+    )
+    run_date = models.DateField("Date d'envoi", blank=True, null=True)
+    send_time = models.TimeField("Heure d'envoi", default=datetime.time(9, 0))
+    send_whatsapp = models.BooleanField("Envoyer par WhatsApp", default=True)
+    send_email = models.BooleanField("Envoyer par e-mail", default=False)
+    email_subject = models.CharField(
+        "Objet de l'e-mail", max_length=200, blank=True, default="Rappel de paiement"
+    )
+    message = models.TextField("Message")
+    payment_link_template = models.CharField(
+        "Lien de paiement", max_length=500, blank=True,
+        help_text="Adresse de paiement mobile money. {montant} et {reference} y sont remplacés "
+                  "par le solde et la référence du client.",
+    )
+    last_run_at = models.DateTimeField("Dernier envoi", blank=True, null=True)
+    next_run_at = models.DateTimeField("Prochain envoi", blank=True, null=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, blank=True, null=True,
+        related_name="reminder_campaigns",
+    )
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "relance"
+        verbose_name_plural = "relances"
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class ReminderMessage(TimeStampedModel):
+    """Message de relance préparé ou envoyé à un client."""
+
+    class Channel(models.TextChoices):
+        WHATSAPP = "whatsapp", "WhatsApp"
+        EMAIL = "email", "E-mail"
+
+    class Status(models.TextChoices):
+        SENT = "sent", "Envoyé"
+        TO_SEND = "to_send", "À envoyer à la main"
+        FAILED = "failed", "Échec"
+
+    campaign = models.ForeignKey(
+        ReminderCampaign, on_delete=models.SET_NULL, blank=True, null=True, related_name="messages"
+    )
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name="reminder_messages")
+    channel = models.CharField(max_length=20, choices=Channel.choices)
+    status = models.CharField(max_length=20, choices=Status.choices)
+    recipient = models.CharField("Destinataire", max_length=255, blank=True)
+    subject = models.CharField(max_length=200, blank=True)
+    body = models.TextField()
+    balance = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("0.00"))
+    payment_link = models.CharField(max_length=600, blank=True)
+    error = models.TextField(blank=True)
+    sent_at = models.DateTimeField(blank=True, null=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "message de relance"
+        verbose_name_plural = "messages de relance"
+
+    def __str__(self) -> str:
+        return f"{self.get_channel_display()} → {self.customer} ({self.get_status_display()})"
+
+    @property
+    def whatsapp_url(self) -> str:
+        """Lien qui ouvre WhatsApp avec le message prêt à envoyer."""
+        if self.channel != self.Channel.WHATSAPP or not self.recipient:
+            return ""
+        from urllib.parse import quote
+
+        return f"https://wa.me/{self.recipient}?text={quote(self.body)}"

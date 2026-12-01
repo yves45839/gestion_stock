@@ -87,3 +87,17 @@ gunzip -c ~/sauvegardes/base/base-AAAAMMJJ-HHMMSS.sql.gz | \
   docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "DROP DATABASE \"$POSTGRES_DB\" WITH (FORCE)" -c "CREATE DATABASE \"$POSTGRES_DB\"" && psql -U "$POSTGRES_USER" "$POSTGRES_DB"'
 docker compose start web worker
 ```
+
+## Recouvrement des impayés
+
+L'onglet **Plus → Recouvrement** (superutilisateurs) gère les relances. Les envois
+planifiés sont lancés par le service `worker`, qui vérifie toutes les 10 minutes.
+
+Réglages facultatifs dans `.env` (voir `.env.production.example`) :
+- `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`,
+  `DEFAULT_FROM_EMAIL` : serveur SMTP pour les relances par e-mail ;
+- `WHATSAPP_API_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` : API WhatsApp Cloud. Sans elle,
+  les messages WhatsApp sont préparés et envoyés d'un clic depuis l'écran ;
+- `RECOVERY_COMPANY_NAME`, `RECOVERY_PHONE_COUNTRY_CODE`.
+
+Après modification de `.env` : `docker compose up -d`.

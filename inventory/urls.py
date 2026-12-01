@@ -1,7 +1,7 @@
 from django.contrib.auth.decorators import login_required
 from django.urls import path
 
-from . import views
+from . import recovery_views, views
 from .profile import user_profile
 
 app_name = "inventory"
@@ -12,6 +12,13 @@ urlpatterns = [
     path("", login_required(views.dashboard), name="dashboard"),
     path("site/actif/", login_required(views.set_active_site), name="set_active_site"),
     path("analyses/", login_required(views.analytics), name="analytics"),
+    path("recouvrement/", login_required(recovery_views.recovery_dashboard), name="recovery_dashboard"),
+    path("recouvrement/nouvelle/", login_required(recovery_views.recovery_campaign_create), name="recovery_campaign_create"),
+    path("recouvrement/<int:pk>/", login_required(recovery_views.recovery_campaign_update), name="recovery_campaign_update"),
+    path("recouvrement/<int:pk>/envoyer/", login_required(recovery_views.recovery_campaign_run), name="recovery_campaign_run"),
+    path("recouvrement/<int:pk>/activer/", login_required(recovery_views.recovery_campaign_toggle), name="recovery_campaign_toggle"),
+    path("recouvrement/<int:pk>/supprimer/", login_required(recovery_views.recovery_campaign_delete), name="recovery_campaign_delete"),
+    path("recouvrement/messages/<int:pk>/", login_required(recovery_views.recovery_message_done), name="recovery_message_done"),
     path("analyses/ventes-confirmees/pdf/", login_required(views.analytics_sales_pdf), name="analytics_sales_pdf"),
     path("clients/", login_required(views.customers_list), name="customer_list"),
     path("clients/nouveau/", login_required(views.customer_create), name="customer_create"),

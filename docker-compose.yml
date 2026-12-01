@@ -31,7 +31,8 @@ services:
       DATABASE_PORT: "5432"
       REDIS_URL: redis://redis:6379/0
       RUN_MIGRATIONS: "false"
-    command: celery -A config worker --loglevel=info --pool=solo
+    # -B : le même service lance aussi le planificateur (relances automatiques).
+    command: celery -A config worker -B -s /app/var/celerybeat-schedule --loglevel=info --pool=solo
     volumes:
       - media:/app/media
       - appvar:/app/var

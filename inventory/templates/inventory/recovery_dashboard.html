@@ -1,0 +1,139 @@
+{% extends "inventory/base.html" %}
+{% block title %}Recouvrement - Gestion de stock{% endblock %}
+{% block content %}
+<style>
+    .recovery-actions { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; }
+    .recovery-actions form { margin:0; }
+    .recovery-actions .btn { padding:.35rem .7rem; font-size:.85rem; }
+    .recovery-body { white-space:pre-wrap; max-width:34rem; font-size:.9rem; }
+    .recovery-table { overflow-x:auto; }
+</style>
+<section class="page-header reveal">
+    <div>
+        <p class="eyebrow">Plus</p>
+        <h1 class="page-title">Recouvrement des impayés</h1>
+        <p class="lead">Relances par WhatsApp et e-mail, avec lien de paiement mobile money.</p>
+    </div>
+    <a href="{% url 'inventory:recovery_campaign_create' %}" class="btn">Nouvelle relance</a>
+</section>
+
+<section class="stat-grid reveal" data-delay="60">
+    <div class="stat-card"><p class="label">Clients avec un impayé</p><p class="value">{{ debtor_count }}</p></div>
+    <div class="stat-card"><p class="label">Total des impayés</p><p class="value">{{ debtor_total|floatformat:0 }} FCFA</p></div>
+    <div class="stat-card"><p class="label">Messages WhatsApp à envoyer</p><p class="value">{{ pending_messages|length }}</p></div>
+</section>
+
+{% if not whatsapp_automatic %}
+<p class="message info">WhatsApp : l'envoi automatique n'est pas configuré. Les messages sont préparés ci-dessous ; un clic sur « Ouvrir WhatsApp » les ouvre prêts à envoyer.</p>
+{% endif %}
+{% if not email_configured %}
+<p class="message warning">E-mail : aucun serveur d'envoi n'est configuré. Les relances par e-mail échoueront tant qu'il ne l'est pas.</p>
+{% endif %}
+
+<section class="surface reveal" data-delay="100">
+    <h2 class="surface-title">Relances</h2>
+    {% if campaigns %}
+    <div class="recovery-table">
+    <table>
+        <thead><tr><th>Nom</th><th>Clients</th><th>Fréquence</th><th>Envoi</th><th>Dernier envoi</th><th>Prochain envoi</th><th></th></tr></thead>
+        <tbody>
+        {% for campaign in campaigns %}
+            <tr>
+                <td style="font-weight:600;">{{ campaign.name }}{% if not campaign.is_active %} <span class="pill">En pause</span>{% endif %}</td>
+                <td>{% if campaign.selected_count is None %}Tous les impayés{% else %}{{ campaign.selected_count }} client{{ campaign.selected_count|pluralize }} choisi{{ campaign.selected_count|pluralize }}{% endif %}</td>
+                <td>{{ campaign.get_frequency_display }}{% if campaign.frequency != "on_sale" %} à {{ campaign.send_time|time:"H:i" }}{% endif %}</td>
+                <td>{% if campaign.send_whatsapp %}WhatsApp{% endif %}{% if campaign.send_whatsapp and campaign.send_email %} + {% endif %}{% if campaign.send_email %}E-mail{% endif %}</td>
+                <td>{{ campaign.last_run_at|date:"d/m/Y H:i"|default:"—" }}</td>
+                <td>{% if campaign.frequency == "on_sale" and campaign.is_active %}À la prochaine vente{% else %}{{ campaign.next_run_at|date:"d/m/Y H:i"|default:"—" }}{% endif %}</td>
+                <td>
+                    <div class="recovery-actions">
+                        <a class="btn secondary" href="{% url 'inventory:recovery_campaign_update' campaign.pk %}">Modifier</a>
+                        <form method="post" action="{% url 'inventory:recovery_campaign_run' campaign.pk %}" onsubmit="return confirm('Envoyer cette relance maintenant à tous les clients concernés ?');">{% csrf_token %}<button class="btn" type="submit">Envoyer maintenant</button></form>
+                        <form method="post" action="{% url 'inventory:recovery_campaign_toggle' campaign.pk %}">{% csrf_token %}<button class="btn secondary" type="submit">{% if campaign.is_active %}Mettre en pause{% else %}Activer{% endif %}</button></form>
+                        <form method="post" action="{% url 'inventory:recovery_campaign_delete' campaign.pk %}" onsubmit="return confirm('Supprimer cette relance ?');">{% csrf_token %}<button class="btn secondary" type="submit">Supprimer</button></form>
+                    </div>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="muted-text">Aucune relance pour l'instant. Créez-en une pour commencer.</p>
+    {% endif %}
+</section>
+
+{% if pending_messages %}
+<section class="surface reveal" data-delay="140">
+    <h2 class="surface-title">Messages WhatsApp à envoyer</h2>
+    <div class="recovery-table">
+    <table>
+        <thead><tr><th>Client</th><th>Numéro</th><th>Solde</th><th>Message</th><th></th></tr></thead>
+        <tbody>
+        {% for message in pending_messages %}
+            <tr>
+                <td><a href="{% url 'inventory:customer_detail' message.customer.pk %}">{{ message.customer.display_name }}</a></td>
+                <td>{{ message.recipient|default:"—" }}</td>
+                <td>{{ message.balance|floatformat:0 }} FCFA</td>
+                <td><div class="recovery-body">{{ message.body }}</div></td>
+                <td>
+                    <div class="recovery-actions">
+                        {% if message.whatsapp_url %}<a class="btn" href="{{ message.whatsapp_url }}" target="_blank" rel="noopener">Ouvrir WhatsApp</a>{% endif %}
+                        <form method="post" action="{% url 'inventory:recovery_message_done' message.pk %}">{% csrf_token %}<button class="btn secondary" type="submit">Marquer envoyé</button></form>
+                        <form method="post" action="{% url 'inventory:recovery_message_done' message.pk %}">{% csrf_token %}<input type="hidden" name="action" value="cancel"><button class="btn secondary" type="submit">Abandonner</button></form>
+                    </div>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</section>
+{% endif %}
+
+<section class="surface reveal" data-delay="180">
+    <h2 class="surface-title">Plus gros impayés</h2>
+    {% if top_debtors %}
+    <table>
+        <thead><tr><th>Client</th><th>Téléphone</th><th>E-mail</th><th>Impayé</th></tr></thead>
+        <tbody>
+        {% for customer, balance in top_debtors %}
+            <tr>
+                <td><a href="{% url 'inventory:customer_detail' customer.pk %}">{{ customer.display_name }}</a></td>
+                <td>{{ customer.phone|default:"—" }}</td>
+                <td>{{ customer.email|default:"—" }}</td>
+                <td style="font-weight:600;">{{ balance|floatformat:0 }} FCFA</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted-text">Aucun client n'a de facture impayée.</p>
+    {% endif %}
+</section>
+
+<section class="surface reveal" data-delay="220">
+    <h2 class="surface-title">Historique des envois</h2>
+    {% if history %}
+    <div class="recovery-table">
+    <table>
+        <thead><tr><th>Date</th><th>Client</th><th>Mode</th><th>Destinataire</th><th>Solde</th><th>Résultat</th></tr></thead>
+        <tbody>
+        {% for message in history %}
+            <tr>
+                <td>{{ message.created_at|date:"d/m/Y H:i" }}</td>
+                <td>{{ message.customer.display_name }}</td>
+                <td>{{ message.get_channel_display }}</td>
+                <td>{{ message.recipient|default:"—" }}</td>
+                <td>{{ message.balance|floatformat:0 }} FCFA</td>
+                <td>{{ message.get_status_display }}{% if message.error %} — {{ message.error }}{% endif %}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="muted-text">Aucun message envoyé pour l'instant.</p>
+    {% endif %}
+</section>
+{% endblock %}
