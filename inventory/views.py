@@ -2088,7 +2088,7 @@ def sales_list(request):
     site_context = _site_context(request)
     active_site = site_context["active_site"]
     sales_queryset = (
-        Sale.objects.select_related("customer")
+        Sale.objects.select_related("customer", "site")
         .prefetch_related("items__product", "scans")
         .order_by("-sale_date")
     )
@@ -2107,7 +2107,9 @@ def sales_list(request):
         sales_queryset = sales_queryset.filter(sale_date__lte=end_dt)
     if active_site:
         sales_queryset = sales_queryset.filter(
-            Q(site=active_site) | Q(items__stock_movement__site=active_site)
+            Q(site=active_site)
+            | Q(items__stock_movement__site=active_site)
+            | _own_siteless_documents(request.user)
         )
     sales_queryset = sales_queryset.distinct()
     status_counts = {
@@ -2168,7 +2170,7 @@ def quotes_list(request):
     active_site = site_context["active_site"]
     quotes_queryset = (
         Sale.objects.filter(status=Sale.Status.DRAFT)
-        .select_related("customer")
+        .select_related("customer", "site")
         .prefetch_related("items__product")
         .order_by("-sale_date")
     )
@@ -2180,7 +2182,9 @@ def quotes_list(request):
             | Q(customer__company_name__icontains=search)
         )
     if active_site:
-        quotes_queryset = quotes_queryset.filter(site=active_site)
+        quotes_queryset = quotes_queryset.filter(
+            Q(site=active_site) | _own_siteless_documents(request.user)
+        )
     if start_dt:
         quotes_queryset = quotes_queryset.filter(sale_date__gte=start_dt)
     if end_dt:
@@ -2253,6 +2257,9 @@ def draft_document_preview(request):
     sale.reference = sale.reference or "APERÇU — non enregistré"
     sale.status = Sale.Status.DRAFT if kind == "quote" else Sale.Status.CONFIRMED
     sale.site = _get_action_site(request)
+    if sale.pk is None:
+        # Document pas encore enregistré : son auteur sera l'utilisateur courant.
+        sale.author = request.user
     if kind == "quote":
         sale.amount_paid = Decimal("0.00")
         form.cleaned_data["amount_paid"] = Decimal("0.00")
@@ -4229,6 +4236,17 @@ def _get_action_site(request):
     if request.user.is_superuser:
         return _get_requested_site(request)
     return None
+
+
+def _own_siteless_documents(user) -> Q:
+    """Documents sans site créés par un utilisateur limité à son site.
+
+    Il doit continuer à les voir dans ses listes. Les superutilisateurs les
+    retrouvent en vue globale : un site choisi reste pour eux un filtre strict.
+    """
+    if not getattr(user, "is_authenticated", False) or user.is_superuser:
+        return Q(pk__in=[])
+    return Q(site__isnull=True, pk__in=Sale.ids_created_by(user))
 
 
 def _get_active_site(request):

@@ -197,6 +197,7 @@
                         <th>Reference</th>
                         <th>Date</th>
                         <th>Client</th>
+                        <th>Vendeur</th>
                         <th>Articles</th>
                         <th>Quantite</th>
                         <th>Montant</th>
@@ -217,6 +218,7 @@
                             <td style="font-weight:600;">{{ sale.reference }}</td>
                             <td>{{ sale.sale_date|date:"d/m/Y H:i" }}</td>
                             <td>{{ sale.customer_display_name }}</td>
+                            <td>{{ sale.seller_name }}</td>
                             <td>{{ sale.items.all|length }}</td>
                             <td>{{ sale.total_quantity }}</td>
                             <td>{{ sale.total_amount|floatformat:2 }} FCFA</td>

@@ -2049,41 +2049,52 @@ class TopbarNavigationTests(TestCase):
         response = self.client.get(reverse("inventory:quotes_list"))
         self.assertContains(response, "DEV-SANS-SITE")
 
-    def test_siteless_documents_are_linked_to_their_author_without_changing_site(self):
-        from io import StringIO
-        from django.core.management import call_command
+    def _quote(self, reference, user, site=None):
+        sale = Sale(reference=reference, sale_date=timezone.now(), site=site,
+                    customer_name="Client", status=Sale.Status.DRAFT)
+        sale._history_user = user
+        sale.save()
+        return sale
 
-        def quote(reference, user, site=None):
-            sale = Sale(reference=reference, sale_date=timezone.now(), site=site,
-                        customer_name="Client", status=Sale.Status.DRAFT)
-            sale._history_user = user
-            sale.save()
-            return sale
+    def test_seller_is_the_site_or_else_the_author(self):
+        self.employee.first_name, self.employee.last_name = "Alice", "Koné"
+        self.employee.save(update_fields=["first_name", "last_name"])
+        with_site = self._quote("DEV-AVEC-SITE", self.employee, site=self.other_site)
+        by_employee = self._quote("DEV-EMPLOYE", self.employee)
+        by_superuser = self._quote("DEV-SUPER", self.superuser)
+        anonymous = self._quote("DEV-ANONYME", None)
+        self.assertEqual(Sale.objects.get(pk=with_site.pk).seller_name, "Treichville")
+        self.assertEqual(Sale.objects.get(pk=by_employee.pk).seller_name, "Alice Koné")
+        self.assertEqual(Sale.objects.get(pk=by_superuser.pk).seller_name, "vincent")
+        self.assertEqual(Sale.objects.get(pk=anonymous.pk).seller_name, "Label Retail")
+        # Une modification par quelqu'un d'autre ne change pas le vendeur.
+        by_employee._history_user = self.superuser
+        by_employee.save()
+        self.assertEqual(Sale.objects.get(pk=by_employee.pk).seller_name, "Alice Koné")
+        self.assertIsNone(Sale.objects.get(pk=by_employee.pk).site)
 
-        by_employee = quote("DEV-EMPLOYE", self.employee)
-        by_superuser = quote("DEV-SUPER", self.superuser)
-        anonymous = quote("DEV-ANONYME", None)
-        with_site = quote("DEV-AVEC-SITE", self.employee, site=self.other_site)
+        self.client.force_login(self.superuser)
+        listing = self.client.get(reverse("inventory:quotes_list"))
+        self.assertContains(listing, "<th>Vendeur</th>", html=True)
+        self.assertContains(listing, "<td>Alice Koné</td>", html=True)
+        self.assertContains(listing, "<td>Treichville</td>", html=True)
+        detail = self.client.get(reverse("inventory:quote_detail", args=[by_employee.pk]))
+        self.assertContains(detail, "Vendeur : Alice Koné")
+        document = self.client.get(
+            reverse("inventory:sale_document_preview", args=[by_employee.pk, "quote"])
+        )
+        self.assertContains(document, "Alice Koné")
 
-        out = StringIO()
-        call_command("lier_documents_sans_site", stdout=out)
-        by_employee.refresh_from_db()
-        self.assertIsNone(by_employee.created_by)  # aperçu : rien n'est modifié
-        self.assertIn("À LIER  DEV-EMPLOYE", out.getvalue())
-
-        out = StringIO()
-        call_command("lier_documents_sans_site", "--appliquer", stdout=out)
-        for sale in (by_employee, by_superuser, anonymous, with_site):
-            sale.refresh_from_db()
-        self.assertEqual(by_employee.created_by, self.employee)
-        self.assertEqual(by_superuser.created_by, self.superuser)
-        self.assertIsNone(anonymous.created_by)
-        self.assertIsNone(with_site.created_by)  # seuls les documents sans site sont concernés
-        # Le site n'est jamais modifié, même quand l'auteur en a un.
-        self.assertIsNone(by_employee.site)
-        self.assertIsNone(by_superuser.site)
-        self.assertEqual(with_site.site, self.other_site)
-        self.assertIn("Liés : 2 | déjà liés : 0 | auteur introuvable : 1", out.getvalue())
+    def test_employee_sees_own_siteless_documents_but_not_those_of_others(self):
+        self._quote("DEV-A-MOI", self.employee)
+        self._quote("DEV-PAS-A-MOI", self.superuser)
+        self._quote("DEV-AUTRE-SITE", self.employee, site=self.other_site)
+        self.client.force_login(self.employee)
+        for name in ("inventory:quotes_list", "inventory:sales_list"):
+            response = self.client.get(reverse(name))
+            self.assertContains(response, "DEV-A-MOI")
+            self.assertNotContains(response, "DEV-PAS-A-MOI")
+            self.assertNotContains(response, "DEV-AUTRE-SITE")
 
     def test_assigned_employee_stays_on_assigned_site(self):
         Sale.objects.create(reference="DEV-SANS-SITE", sale_date=timezone.now(),

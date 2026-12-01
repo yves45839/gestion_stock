@@ -12,6 +12,7 @@ from django.db.models.functions import Coalesce
 from django.forms.models import model_to_dict
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.functional import cached_property
 
 
 def generate_customer_reference() -> str:
@@ -959,14 +960,6 @@ class Sale(VersionedModelMixin, TimeStampedModel):
         null=True,
         related_name="sales",
     )
-    created_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        verbose_name="Auteur",
-        on_delete=models.SET_NULL,
-        blank=True,
-        null=True,
-        related_name="created_sales",
-    )
     amount_paid = models.DecimalField(
         "Montant payé",
         max_digits=12,
@@ -996,6 +989,44 @@ class Sale(VersionedModelMixin, TimeStampedModel):
         if self.customer:
             return self.customer.display_name
         return self.customer_name or "-"
+
+    @classmethod
+    def ids_created_by(cls, user) -> list[int]:
+        """Identifiants des documents créés par cet utilisateur, d'après l'historique."""
+        content_type = ContentType.objects.get_for_model(cls, for_concrete_model=False)
+        object_ids = Version.objects.filter(
+            content_type=content_type, action=Version.Action.CREATE, user=user
+        ).values_list("object_id", flat=True)
+        return [int(object_id) for object_id in object_ids if str(object_id).isdigit()]
+
+    @cached_property
+    def author(self):
+        """Utilisateur qui a créé le document, d'après l'historique des versions."""
+        if not self.pk:
+            return None
+        content_type = ContentType.objects.get_for_model(Sale, for_concrete_model=False)
+        creation = (
+            Version.objects.filter(
+                content_type=content_type,
+                object_id=str(self.pk),
+                action=Version.Action.CREATE,
+                user__isnull=False,
+            )
+            .select_related("user")
+            .order_by("created_at")
+            .first()
+        )
+        return creation.user if creation else None
+
+    @property
+    def seller_name(self) -> str:
+        """Vendeur du document : le site s'il y en a un, sinon l'auteur."""
+        if self.site_id:
+            return self.site.name
+        author = self.author
+        if author:
+            return author.get_full_name() or author.get_username()
+        return "Label Retail"
 
     @property
     def subtotal_amount(self) -> Decimal:
