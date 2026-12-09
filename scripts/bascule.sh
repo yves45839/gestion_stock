@@ -5,6 +5,16 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# GARDE-FOU : ce script REMPLACE toutes les données de cette machine par celles de
+# l'ancien site. Il ne doit pas être lancé tant que des données saisies ici doivent
+# être conservées. Il refuse de démarrer sans confirmation explicite.
+if [ "${JE_REMPLACE_TOUTES_LES_DONNEES:-}" != "oui" ]; then
+    echo "REFUSÉ : ce script efface les données de cette machine pour les remplacer" >&2
+    echo "par celles de l'ancien site. Rien n'a été modifié." >&2
+    echo "Ne le lancez pas si des données saisies ici doivent être conservées." >&2
+    exit 2
+fi
+
 SOURCE="${1:-$HOME/db.sqlite3}"
 ANCIEN_SITE="${ANCIEN_SITE:-https://samr.pythonanywhere.com}"
 TRAVAIL="$HOME/bascule"
